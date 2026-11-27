@@ -263,7 +263,7 @@ class JobCancelled(Exception):
 
 
 def _ms(seconds: float) -> float:
-    return round(seconds * 1000.0, 1)
+    return round(seconds * 1000.0, 2)
 
 
 # ─── Image Safety & Preprocessing ───────────────────────────────────────────
@@ -684,7 +684,18 @@ def process_qr_file(self, job_id: str, file_path: str, file_name: str, file_type
                     mark_first_result()
                     publish_progress(job_id, "payment_check", base_progress + 3, f"{label}Đang so sánh thông tin chuyển tiền.")
                     lines, source, ocr_status = get_context_lines(idx, base_progress + 5, bbox)
-                    ocr_data = extract_context(lines, bbox, source=source, target_vietqr=vietqr_data)
+                    other_bboxes = [
+                        q_other.get("bbox")
+                        for j_other, q_other in enumerate(all_qr_raw)
+                        if j_other != i and q_other.get("image_index") == idx and q_other.get("bbox") is not None
+                    ]
+                    ocr_data = extract_context(
+                        lines,
+                        bbox,
+                        source=source,
+                        target_vietqr=vietqr_data,
+                        other_qr_bboxes=other_bboxes or None,
+                    )
                     if getattr(images[idx], "hidden_text_spans", 0):
                         qr_reasons.append("PDF_HIDDEN_TEXT")
                     if ocr_status in ("unavailable", "error"):

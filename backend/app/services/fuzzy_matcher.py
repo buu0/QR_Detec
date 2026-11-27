@@ -49,6 +49,7 @@ SOURCE_NOTES = {
     "standee_matched": "khớp số tài khoản trên standee",
     "standee_near": "gần khớp trên standee",
     "standee_adjacent": "tìm thấy cạnh mã QR",
+    "masked_ref": "tài khoản tham chiếu bị che một phần",
     "phone": "dạng số điện thoại",
     "bare": "số không có nhãn",
     "other": "số không có nhãn",
@@ -103,24 +104,37 @@ def check_account(vietqr: VietQRData, ocr: OCRData) -> Tuple[FieldCheck, Optiona
     chk = FieldCheck(field="account", label=label, qr_value=vietqr.account_number)
     qr = _digits(vietqr.account_number)
     raw_qr = vietqr.account_number or ""
+    raw_qr_norm = re.sub(r"\s+", "", raw_qr).upper()
+    has_alpha_qr = bool(re.search(r"[A-Z]", raw_qr_norm))
+    qr_cmp = raw_qr_norm if has_alpha_qr else qr
     cands = ocr.account_candidates
     if not raw_qr or not cands:
         chk.note = "Không tìm thấy số tài khoản trong ngữ cảnh"
         return chk, None
 
+    masked_cands = [c for c in cands if c.source == "masked_ref"]
+    full_cands = [c for c in cands if c.source != "masked_ref"]
+
+    def _cand_cmp(num: str) -> str:
+        s = re.sub(r"\s+", "", num or "").upper()
+        return s if (has_alpha_qr or re.search(r"[A-Z]", s)) else _digits(s)
+
     # 1. Trùng khớp tuyệt đối — NHƯNG bằng chứng mâu thuẫn có nhãn được ưu tiên.
     # Kẻ gian có thể in thêm STK của mình (không nhãn) trên sticker dán đè; một exact-match
     # như vậy không được phép che đi STK có nhãn "STK: ..." khác với mã QR.
-    exact = [c for c in cands if (qr and c.number == qr) or c.number == raw_qr]
+    exact = [
+        c for c in full_cands
+        if c.number.upper() == raw_qr_norm or (not has_alpha_qr and qr and c.number == qr)
+    ]
     conflicting = [
-        c for c in cands
-        if c.source == "keyword" and not _same_or_near(qr or raw_qr, c.number)
+        c for c in full_cands
+        if c.source == "keyword" and not _same_or_near(qr_cmp or raw_qr_norm, _cand_cmp(c.number))
     ]
     if exact:
         c = next((e for e in exact if e.source == "keyword"), exact[0])
         if conflicting:
             other = conflicting[0]
-            chk.score = float(fuzz.ratio(qr, other.number)) if qr else 0.0
+            chk.score = round(float(fuzz.ratio(qr_cmp, _cand_cmp(other.number))), 2) if qr_cmp else 0.0
             chk.context_value = other.number
             if c.source == "keyword":
                 # Cả hai STK đều có nhãn → không đủ căn cứ kết luận tráo đổi, nhưng không được báo khớp.
@@ -141,33 +155,34 @@ def check_account(vietqr: VietQRData, ocr: OCRData) -> Tuple[FieldCheck, Optiona
         chk.note = SOURCE_NOTES.get(c.source, "khớp số tài khoản trên standee")
         return chk, c
 
-    # 2. Gần khớp — xét STK có nhãn hoặc phát hiện ở lân cận QR (standee)
+    # 2. Gần khớp — xét STK có nhãn hoặc phát hiện sát cạnh QR trên standee (không so bừa SĐT/số rời)
     eligible = [
-        c for c in cands
+        c for c in full_cands
         if c.source in ("keyword", "standee_matched", "standee_near", "standee_adjacent")
-        or (c.distance is not None and c.distance <= 2.0)
     ]
     best_c, best_score = None, 0.0
     for c in eligible:
-        if qr and ((qr in c.number or c.number in qr) and abs(len(qr) - len(c.number)) <= 2):
+        cc = _cand_cmp(c.number)
+        if qr_cmp and ((qr_cmp in cc or cc in qr_cmp) and abs(len(qr_cmp) - len(cc)) <= 2):
             score = 90.0
         else:
-            score = float(fuzz.ratio(qr, c.number)) if qr else 0.0
+            score = float(fuzz.ratio(qr_cmp, cc)) if qr_cmp else 0.0
         if score > best_score:
             best_c, best_score = c, score
 
     if best_c is not None and best_score >= ACCOUNT_NEAR_RATIO:
-        chk.status, chk.score, chk.context_value = "near", best_score, best_c.number
+        chk.status, chk.score, chk.context_value = "near", round(best_score, 2), best_c.number
         chk.note = "Khác 1–2 chữ số (có thể do ảnh mờ hoặc OCR nhầm ký tự)"
         return chk, best_c
 
-    # 3. Phát hiện STK khác trong ngữ cảnh (mismatch)
-    keyword_cands = [c for c in cands if c.source == "keyword"]
+    # 3. Phát hiện STK khác trong ngữ cảnh (mismatch) — CHỈ dùng bằng chứng STK thực (có nhãn hoặc
+    # sát standee QR); KHÔNG lấy bừa SĐT/hotline/số rời làm căn cứ báo tráo đổi.
+    keyword_cands = [c for c in full_cands if c.source == "keyword"]
     near_cands = [
-        c for c in cands
-        if c.source in ("standee_adjacent", "bare", "phone") and (c.distance is not None and c.distance <= 2.0)
+        c for c in full_cands
+        if c.source in ("standee_adjacent", "standee_near")
+        and (c.distance is None or c.distance <= 1.35)
     ]
-    other_valid_cands = [c for c in cands if c.source != "other"]
 
     target_cand = None
     if keyword_cands:
@@ -176,16 +191,37 @@ def check_account(vietqr: VietQRData, ocr: OCRData) -> Tuple[FieldCheck, Optiona
     elif near_cands:
         target_cand = near_cands[0]
         note = f"Số tài khoản in trên standee ({target_cand.number}) khác số tài khoản trong mã QR"
-    elif ocr.context_type in ("payment_info", "invoice") and other_valid_cands:
-        target_cand = other_valid_cands[0]
-        note = f"Số tài khoản tìm thấy ({target_cand.number}) khác mã QR"
 
     if target_cand is not None:
         chk.status = "mismatch"
-        chk.score = float(fuzz.ratio(qr, target_cand.number)) if qr else 0.0
+        chk.score = round(float(fuzz.ratio(qr_cmp, _cand_cmp(target_cand.number))), 2) if qr_cmp else 0.0
         chk.context_value = target_cand.number
         chk.note = note
         return chk, target_cand
+
+    # 4. Tài khoản tham chiếu bị che một phần (vd "NP82...5VCB", "NP82..." trên sticker Vietcombank Digibiz):
+    # - Nếu phần hiển thị MÂU THUẪN với QR → báo mismatch (bắt được tráo đổi!)
+    # - Nếu phần hiển thị KHỚP với QR → giữ trạng thái unknown (INSUFFICIENT_CONTEXT), KHÔNG tự động báo an toàn hoàn toàn
+    if masked_cands:
+        mc = masked_cands[0]
+        pref, _, suff = mc.number.upper().partition("...")
+        prefix_ok = (not pref) or raw_qr_norm.startswith(pref)
+        suffix_ok = (not suff) or raw_qr_norm.endswith(suff)
+        if not (prefix_ok and suffix_ok):
+            chk.status = "mismatch"
+            chk.score = 0.0
+            chk.context_value = mc.number
+            chk.note = f"Mã tài khoản tham chiếu in trên standee ({mc.number}) không khớp số tài khoản trong mã QR"
+            return chk, mc
+        chk.status = "unknown"
+        chk.score = 0.0
+        chk.context_value = mc.number
+        chk.note = (
+            f"Ảnh chỉ in mã tài khoản tham chiếu bị che một phần ({mc.number}); "
+            "phần hiển thị khớp với mã QR nhưng không đủ chữ số đầy đủ để xác nhận toàn bộ — "
+            "hãy đối chiếu tên người nhận trong app ngân hàng"
+        )
+        return chk, mc
 
     chk.note = "Không tìm thấy số tài khoản phù hợp trong ngữ cảnh để đối chiếu"
     return chk, None
@@ -236,7 +272,7 @@ def check_name(vietqr: VietQRData, ocr: OCRData) -> FieldCheck:
 
     scored = [(name_similarity(vietqr.account_name, n.name), n) for n in cands]
     best_score, best = max(scored, key=lambda t: (t[0], -_NAME_RANK.get(t[1].source, 3)))
-    chk.score = best_score
+    chk.score = round(best_score, 2)
     if best_score >= NAME_MATCH_SCORE:
         chk.status, chk.context_value = "match", best.name
         return chk
@@ -438,7 +474,7 @@ def determine_alert(
             AlertCode.PARTIAL_MATCH,
             "⚠️ Cần kiểm tra lại: số tài khoản gần khớp",
             f"• Mã QR: {vietqr.account_number}\n• In bên cạnh: {acc.context_value} "
-            f"(giống {acc.score:.0f}%)\n" + "".join(f"• {i}\n" for i in issues)
+            f"(giống {acc.score:.2f}%)\n" + "".join(f"• {i}\n" for i in issues)
             + f"• Người nhận: {_receiver_line(vietqr)}",
             "Có thể do ảnh mờ hoặc chữ bị che. Hãy so từng chữ số bằng mắt trước khi chuyển tiền.",
         )
@@ -468,17 +504,27 @@ def determine_alert(
             "Kiểm tra số tài khoản và tên hiển thị trong app ngân hàng trước khi xác nhận.",
         )
 
-    if ocr.context_type == "empty":
+    if match.account_source == "masked_ref" and acc and acc.context_value:
+        reason = (
+            f"Ảnh chỉ in mã tài khoản tham chiếu bị che một phần ({acc.context_value}) — "
+            "phần hiển thị khớp với mã QR nhưng chưa đủ toàn bộ chữ số để tự động xác nhận."
+        )
+    elif ocr.context_type == "empty":
         reason = "Không có văn bản nào xung quanh mã QR (ảnh có thể đã bị cắt sát mã)."
     elif ocr.context_type == "general":
         reason = f"Văn bản xung quanh là {ctx_label}, không chứa số tài khoản hay tên người nhận."
     else:
         reason = f"Đã đọc được văn bản ({ctx_label}) nhưng không thấy số tài khoản rõ ràng."
     bank_note = f"\n• Ngân hàng khớp: {vietqr.bank_name}" if match.bank_status == "match" else ""
+    name_note = (
+        f"\n• Tên trên standee/ngữ cảnh: {checks['name'].context_value} (đối chiếu trong app)"
+        if checks.get("name") and checks["name"].context_value and checks["name"].context_value != "na"
+        else ""
+    )
     return out(
         AlertCode.INSUFFICIENT_CONTEXT,
         "ℹ️ Chưa đủ thông tin để đối chiếu",
-        f"{reason}{bank_note}\n• Mã QR chuyển tiền tới: {_receiver_line(vietqr)}",
+        f"{reason}{bank_note}{name_note}\n• Mã QR chuyển tiền tới: {_receiver_line(vietqr)}",
         "Chụp rộng hơn để thấy cả phần chữ in cạnh mã QR (số tài khoản, tên người nhận), "
         "hoặc tự xác nhận tên người nhận trong app ngân hàng trước khi chuyển.",
     )
@@ -556,7 +602,7 @@ def fuzzy_match_and_alert(
                 if chk_acc.status == "match" and other_ambiguous_conflicts:
                     other = other_ambiguous_conflicts[0]
                     chk_acc.status = "conflict"
-                    chk_acc.score = float(fuzz.ratio(qr_num, other.number)) if qr_num else 0.0
+                    chk_acc.score = round(float(fuzz.ratio(qr_num, other.number)), 2) if qr_num else 0.0
                     chk_acc.context_value = other.number
                     chk_acc.note = (
                         f"Ngữ cảnh có nhiều số tài khoản có nhãn khác nhau ở các khối cạnh tranh ({chk_acc.context_value}, {other.number}); "
