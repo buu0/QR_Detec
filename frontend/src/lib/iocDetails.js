@@ -67,7 +67,7 @@ export function formatIocDetails(urlAnalysis) {
       firstSeen: dateVi(p.first_seen),
       lastSeen: dateVi(p.last_seen),
       expires: dateVi(p.expires_at),
-      confidence: typeof p.confidence === 'number' && Number.isFinite(p.confidence) ? `${Math.round(p.confidence * 100)}%` : null,
+      confidence: typeof p.confidence === 'number' && Number.isFinite(p.confidence) ? `${(p.confidence * 100).toFixed(2)}%` : null,
       stale: !!p.stale,
     };
   });

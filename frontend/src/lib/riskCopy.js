@@ -738,7 +738,7 @@ export function formatRuleFinding(finding) {
   };
 }
 
-function fmtPercentValue(val, digits = 1) {
+function fmtPercentValue(val, digits = 2) {
   if (typeof val === 'number' && Number.isFinite(val)) {
     const pct = (val * 100).toFixed(digits);
     return `${pct}%`;
@@ -792,7 +792,7 @@ function formatHumanFeatureValue(feature, value, valueLabel) {
     return value === 0 ? 'Số lượng: 0 (không có)' : `Số lượng: ${Math.round(value)}`;
   }
   if (f.endsWith('_ratio')) {
-    return `Tỷ lệ: ${(value * SCALE_PCT).toFixed(0)}%`;
+    return `Tỷ lệ: ${(value * SCALE_PCT).toFixed(2)}%`;
   }
   if (f.endsWith('_entropy')) {
     return `Độ ngẫu nhiên: ${value.toFixed(2)} bit/ký tự`;
@@ -862,10 +862,14 @@ export function formatMlSensorSummary(model, warnings = []) {
   const nFeatures = model.n_features ?? 81;
 
   const hasScore = typeof model.model_score === 'number' && Number.isFinite(model.model_score);
-  const scorePct = hasScore ? (model.model_score >= 0.9995 ? 'trên 99.9%' : fmtPercentValue(model.model_score, 1)) : null;
+  const scorePct = hasScore
+    ? (model.model_score >= 0.99995
+      ? 'trên 99.99%'
+      : (model.model_score > 0 && model.model_score < 0.00005 ? 'dưới 0.01%' : fmtPercentValue(model.model_score, 2)))
+    : null;
   const scoreLabel = scorePct != null ? scorePct : 'Không đo lường';
-  const rawScorePct = fmtPercentValue(model.raw_score, 1);
-  const thresholdPct = fmtPercentValue(model.ml_threshold, 1);
+  const rawScorePct = fmtPercentValue(model.raw_score, 2);
+  const thresholdPct = fmtPercentValue(model.ml_threshold, 2);
 
   let predictionLabel = 'Chưa xác định';
   let predictionState = 'unknown';
@@ -901,7 +905,7 @@ export function formatMlSensorSummary(model, warnings = []) {
     isCached,
     shapBaseValue: typeof model.shap_base_value === 'number' && Number.isFinite(model.shap_base_value) ? model.shap_base_value : null,
     shapBaseProbLabel: typeof model.shap_base_value === 'number' && Number.isFinite(model.shap_base_value)
-      ? `${((1 / (1 + Math.exp(-model.shap_base_value))) * SCALE_PCT).toFixed(1)}%`
+      ? `${((1 / (1 + Math.exp(-model.shap_base_value))) * SCALE_PCT).toFixed(2)}%`
       : null,
     shapGuideText: 'Cách đọc dễ hiểu: AI bắt đầu từ Điểm xuất phát trung bình (Base). Dấu (+) màu cam là dấu hiệu đáng ngờ làm cộng thêm điểm rủi ro; dấu (-) màu xanh là đặc điểm bình thường giúp trừ bớt điểm rủi ro trước khi quy đổi ra tỷ lệ % cuối cùng.',
     shapTopRisk: formatShapItems(model.shap_top_risk, maxShapAbs),

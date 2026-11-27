@@ -195,9 +195,9 @@ function safeDecode(s) {
 
 function pct(v) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
-  if (v >= 0.9995) return 'trên 99.9%';
-  if (v > 0 && v < 0.0005) return 'dưới 0.1%';
-  return `${(v * 100).toFixed(1)}%`;
+  if (v >= 0.99995) return 'trên 99.99%';
+  if (v > 0 && v < 0.00005) return 'dưới 0.01%';
+  return `${(v * 100).toFixed(2)}%`;
 }
 
 function digitsToInt(v) {

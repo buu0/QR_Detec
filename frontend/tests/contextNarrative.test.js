@@ -62,8 +62,8 @@ test('embedded redirect + IOC provenance are explained with source and date', ()
 
 test('AI score is never displayed as a certainty', () => {
   const n = buildContextNarrative(urlResult('http://x.top/a', { model: { model_status: 'READY', model_score: 1.0, ml_threshold: 0.6, ml_prediction: 1 } }));
-  assert.ok(n.facts.some((f) => /trên 99\.9%/.test(f)));
-  assert.ok(!n.facts.some((f) => /100(\.0)?%/.test(f)));
+  assert.ok(n.facts.some((f) => /trên 99\.99%/.test(f)));
+  assert.ok(!n.facts.some((f) => /100(\.00?)?%/.test(f)));
 });
 
 test('VietQR narrative uses printed vs QR values and the detected context type', () => {

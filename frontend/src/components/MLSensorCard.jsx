@@ -82,9 +82,9 @@ export function MLSensorCard({ model, urlAnalysis, warnings = [] }) {
   }
 
   const clampedScore = info.modelScore != null ? Math.max(0, Math.min(1, info.modelScore)) : null;
-  const scorePercentNum = clampedScore != null ? Number((clampedScore * MAX_METER_PCT).toFixed(1)) : null;
+  const scorePercentNum = clampedScore != null ? Number((clampedScore * MAX_METER_PCT).toFixed(2)) : null;
   const thresholdPercentNum = typeof info.threshold === 'number' && Number.isFinite(info.threshold)
-    ? Math.max(0, Math.min(MAX_METER_PCT, Number((info.threshold * MAX_METER_PCT).toFixed(1))))
+    ? Math.max(0, Math.min(MAX_METER_PCT, Number((info.threshold * MAX_METER_PCT).toFixed(2))))
     : null;
 
   const ctx = shapContext(urlAnalysis);
@@ -127,12 +127,12 @@ export function MLSensorCard({ model, urlAnalysis, warnings = [] }) {
           >
             <div
               className={`ml-meter-fill ${info.predictionState === 'exceeded' ? 'fill-high' : 'fill-low'}`}
-              style={{ width: `${scorePercentNum.toFixed(1)}%` }}
+              style={{ width: `${scorePercentNum.toFixed(2)}%` }}
             />
             {thresholdPercentNum != null && (
               <div
                 className="ml-meter-threshold-marker"
-                style={{ left: `${thresholdPercentNum.toFixed(1)}%` }}
+                style={{ left: `${thresholdPercentNum.toFixed(2)}%` }}
                 title={`Ngưỡng cảnh báo: ${info.thresholdLabel}`}
               />
             )}

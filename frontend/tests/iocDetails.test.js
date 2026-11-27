@@ -27,7 +27,7 @@ test('embedded-redirect IOC match is described in plain words with source, type 
   assert.match(d.records[0].about, /cộng đồng/);
   assert.equal(d.records[0].type, 'Tên miền lừa đảo (phishing)');
   assert.equal(d.records[0].lastSeen, '26/10/2026');
-  assert.equal(d.records[0].confidence, '80%');
+  assert.equal(d.records[0].confidence, '80.00%');
   assert.doesNotMatch(JSON.stringify(d), /đã xác thực|An toàn/);
 });
 

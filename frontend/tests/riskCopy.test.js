@@ -202,8 +202,8 @@ test('ML sensor summary formats score, uses backend ml_prediction, and keeps nul
 
   assert.equal(summary.modelId, 'qrdetec-url-xgb');
   assert.equal(summary.nFeatures, 81);
-  assert.equal(summary.scoreLabel, '82.4%');
-  assert.equal(summary.thresholdLabel, '52.0%');
+  assert.equal(summary.scoreLabel, '82.40%');
+  assert.equal(summary.thresholdLabel, '52.00%');
   assert.equal(summary.predictionLabel, 'Không vượt ngưỡng');
   assert.equal(summary.predictionState, 'below');
   assert.equal(summary.isCached, true);
@@ -218,7 +218,7 @@ test('ML sensor summary formats score, uses backend ml_prediction, and keeps nul
   assert.equal(nullScore.scorePct, null);
   assert.equal(nullScore.scoreLabel, 'Không đo lường');
   assert.notEqual(nullScore.scoreLabel, '0%');
-  assert.notEqual(nullScore.scoreLabel, '0.0%');
+  assert.notEqual(nullScore.scoreLabel, '0.00%');
 
   const withShap = formatMlSensorSummary({
     model_status: 'READY',
@@ -234,7 +234,7 @@ test('ML sensor summary formats score, uses backend ml_prediction, and keeps nul
     ],
   });
   assert.equal(withShap.shapBaseValue, -0.0738);
-  assert.equal(withShap.shapBaseProbLabel, '48.2%');
+  assert.equal(withShap.shapBaseProbLabel, '48.16%');
   assert.match(withShap.shapGuideText, /Điểm xuất phát trung bình/);
   assert.equal(withShap.shapTopRisk.length, 1);
   assert.equal(withShap.shapTopRisk[0].shapLabel, '+0.92');
