@@ -37,26 +37,25 @@ __all__ = [
 
 def _is_vietqr_candidate(p: str) -> bool:
     r"""
-    Phát hiện ứng viên payload VietQR / EMVCo MPM:
-    1. Bắt đầu bằng '000201' (canonical EMVCo indicator)
-    2. Chứa Tag 38 với NAPAS GUID (A000000727 hoặc sub-tag 0010A000000727)
-    3. Bắt đầu bằng '00' + 2 số độ dài (e.g. ^00\d{2}) VÀ có đặc trưng cấu trúc EMVCo
-       (chứa NAPAS GUID, hoặc kết thúc bằng mã kiểm tra 6304 / CRC trailer,
-       hoặc trường TLV kế tiếp hợp lệ thuộc các tag chuẩn EMVCo).
-    4. Cấu trúc TLV dạng EMVCo có kết thúc bằng trailer CRC-16 (6304XXXX) với tag EMVCo.
+    Phát hiện ứng viên payload VietQR / EMVCo MPM theo tiền tố TLV chặt (chống né URL bằng chèn GUID):
+    1. Bắt đầu bằng '000201' (canonical EMVCo Payload Format Indicator)
+    2. Bắt đầu bằng Tag 00 ('00' + 2 số độ dài) kèm bằng chứng cấu trúc EMVCo
+       (trailer CRC 6304XXXX hoặc trường TLV kế tiếp thuộc tập tag chuẩn EMVCo).
+    3. Bắt đầu bằng tag số chuẩn EMVCo + 2 số độ dài và kết thúc bằng trailer CRC-16 (6304XXXX).
+    Không bao giờ khớp chuỗi con 'A000000727' nằm tùy ý trong URL hoặc văn bản thường.
     """
     if not p or len(p) < 6:
+        return False
+
+    # Không bao giờ coi chuỗi khởi đầu bằng HTTP(S) là VietQR
+    if re.match(r"^https?://", p, re.IGNORECASE):
         return False
 
     # 1. Canonical EMVCo indicator
     if p.startswith("000201"):
         return True
 
-    # 2. Chứa NAPAS GUID (chuẩn nhận diện chuyển tiền liên ngân hàng NAPAS)
-    if NAPAS_GUID in p or "0010A000000727" in p:
-        return True
-
-    # 3. Bắt đầu bằng Tag 00 ('00' + 2 chữ số độ dài) kèm bằng chứng EMVCo
+    # 2. Bắt đầu bằng Tag 00 ('00' + 2 chữ số độ dài) kèm bằng chứng EMVCo
     if re.match(r"^00\d{2}", p):
         # Có trailer CRC EMVCo hoặc kết thúc bằng 6304
         if re.search(r"6304[0-9A-Fa-f]{4}$", p) or p.endswith("6304"):
@@ -74,7 +73,7 @@ def _is_vietqr_candidate(p: str) -> bool:
         except (ValueError, IndexError):
             pass
 
-    # 4. Có trailer CRC EMVCo (6304XXXX) và bắt đầu bằng tag số chuẩn EMVCo
+    # 3. Có trailer CRC EMVCo (6304XXXX) và bắt đầu bằng tag số chuẩn EMVCo
     if re.search(r"6304[0-9A-Fa-f]{4}$", p):
         if len(p) >= 12 and p[:2].isdigit() and p[2:4].isdigit():
             known_emv_tags = {"00", "01", "38", "53", "54", "58", "59", "60", "62", "63"}
@@ -86,32 +85,33 @@ def _is_vietqr_candidate(p: str) -> bool:
 
 def classify_payload(payload: str) -> PayloadType:
     """
-    Phân loại payload QR:
-    - VIETQR: bất kỳ payload nào có hình thức EMVCo/VietQR candidate.
+    Phân loại payload QR (ưu tiên kiểm tra HTTP/HTTPS URL trước để tránh routing bypass):
+    - URL: liên kết web chuẩn HTTP/HTTPS (xét trước tiên) hoặc dạng tên miền (www..., example.com...).
+    - VIETQR: payload có cấu trúc tiền tố EMVCo/VietQR hợp lệ (bắt đầu bằng 000201 hoặc TLV EMVCo).
               parse_vietqr() sẽ quyết định tính hợp lệ cấu trúc và NAPAS GUID.
-    - URL: liên kết web chuẩn HTTP/HTTPS hoặc dạng tên miền (www..., example.com...).
     - URI: các lược đồ URI khác (javascript, data, file, intent, mailto, tel, sms...).
     - OTHER: văn bản thuần, WIFI, vCard, plain text...
     """
     p = payload.strip()
 
-    # Nhánh 1: VietQR candidate (EMVCo payload indicator hoặc cấu trúc VietQR)
-    if _is_vietqr_candidate(p):
-        return PayloadType.VIETQR
-
-    # Nhánh 2: Web URL (có http/https hoặc bắt đầu bằng www. hoặc tên miền web phổ biến)
+    # Nhánh 1: Web URL chuẩn HTTP/HTTPS phải xét TRƯỚC để chặn chèn GUID/TLV vào query URL
     if re.match(r"^https?://", p, re.IGNORECASE):
         return PayloadType.URL
 
+    # Nhánh 2: VietQR candidate (EMVCo payload indicator hoặc cấu trúc TLV EMVCo chặt)
+    if _is_vietqr_candidate(p):
+        return PayloadType.VIETQR
+
+    # Nhánh 3: Tên miền web không kèm scheme (www.example.com, example.com/path)
     first_segment = p.split("/")[0].split("?")[0].split("#")[0]
     if not any(c.isspace() for c in first_segment) and _COMMON_DOMAIN_RE.match(p):
         return PayloadType.URL
 
-    # Nhánh 3: Other URI schemes
+    # Nhánh 4: Other URI schemes
     if _NON_HTTP_URI_RE.match(p):
         return PayloadType.URI
 
-    # Nhánh 4: Khác (WIFI, vCard, plain text...)
+    # Nhánh 5: Khác (WIFI, vCard, plain text...)
     return PayloadType.OTHER
 
 

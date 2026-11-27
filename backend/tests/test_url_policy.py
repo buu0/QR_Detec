@@ -103,7 +103,7 @@ def test_medium_ml_score_produces_suspicious(normalizer, policy):
 
 
 def test_score_from_non_ready_model_is_ignored(normalizer, policy):
-    """A score attached to a model that is not READY must never be used (no fabricated ML)."""
+    """A score attached to a model that is not READY must never be used (no fabricated ML) and fails closed."""
     norm = normalizer.normalize("https://example.org/")
     model = URLModelEvidence(model_status="INCOMPATIBLE_FEATURE_SCHEMA", model_score=0.99)
     verdict, _, reasons, *_ = policy.evaluate(
@@ -111,8 +111,9 @@ def test_score_from_non_ready_model_is_ignored(normalizer, policy):
         model,
         ThreatIntelEvidence(status="no_known_risk", local_ti_status="NO_MATCH", sources=["Local IOC"]),
     )
-    assert verdict == SecurityVerdict.NO_KNOWN_RISK
+    assert verdict == SecurityVerdict.UNVERIFIABLE
     assert "URL_XGB_HIGH_SCORE" not in reasons
+    assert "EVALUATION_INCONCLUSIVE" in reasons
 
 
 def test_userinfo_tactic_produces_suspicious(normalizer, policy):

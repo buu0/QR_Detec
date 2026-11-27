@@ -703,8 +703,8 @@ class URLModelService:
             if detail is None:
                 return self._evidence(ModelStatus.INFERENCE_ERROR, None, "NAN_OR_INF_SCORE_DETECTED")
             raw, score = detail
-            score_rounded = round(score, 4)
-            prediction = int(score_rounded >= self._ml_threshold) if self._ml_threshold is not None else None
+            score_rounded = round(score, 6)
+            prediction = int(score >= self._ml_threshold) if self._ml_threshold is not None else None
             shap_base, shap_risk, shap_benign = self._compute_shap_contributions(features)
             return self._evidence(
                 ModelStatus.READY,

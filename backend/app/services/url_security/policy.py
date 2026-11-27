@@ -243,7 +243,8 @@ class URLSecurityPolicy:
         if has_high_ml:
             shap_lines = []
             for item in (model.shap_top_risk or [])[:3]:
-                shap_lines.append(f"  - {item.label} ({item.feature} = {item.value:g}, SHAP +{item.shap_value:.2f})")
+                val_str = f"{int(item.value)}" if float(item.value).is_integer() else f"{item.value:.2f}"
+                shap_lines.append(f"  - {item.label} ({item.feature} = {val_str}, SHAP +{item.shap_value:.2f})")
             shap_detail = ("\n• Đặc trưng rủi ro nổi bật (TreeSHAP):\n" + "\n".join(shap_lines)) if shap_lines else ""
             return (
                 SecurityVerdict.MALICIOUS,
@@ -253,7 +254,7 @@ class URLSecurityPolicy:
                 "#B71C1C",  # Red
                 "🚨 Phát hiện Liên kết Độc hại / Lừa đảo (Mô hình AI XGBoost)",
                 f"• Địa chỉ đích: {norm.hostname}\n"
-                f"• Xác suất độc hại sau hiệu chuẩn (Isotonic): {model_score * 100:.1f}% (Ngưỡng chặn: {high_thresh * 100:.1f}%)"
+                f"• Xác suất độc hại sau hiệu chuẩn (Isotonic): {model_score * 100:.2f}% (Ngưỡng chặn: {high_thresh * 100:.2f}%)"
                 f"{shap_detail}",
                 "TUYỆT ĐỐI KHÔNG mở liên kết này, không nhập mật khẩu hoặc mã OTP. Đây là liên kết có cấu trúc lừa đảo/giả mạo.",
             )
@@ -272,7 +273,7 @@ class URLSecurityPolicy:
             if ti_stale:
                 reasons_text.append("• Tên miền từng bị ghi nhận lừa đảo trong dữ liệu cũ (dữ liệu đã hết hạn, chưa được xác nhận lại)")
             if has_medium_ml:
-                reasons_text.append(f"• Mô hình AI phát hiện đặc trưng tương tự trang đáng ngờ (xác suất hiệu chuẩn: {model_score * 100:.1f}%)")
+                reasons_text.append(f"• Mô hình AI phát hiện đặc trưng tương tự trang đáng ngờ (xác suất hiệu chuẩn: {model_score * 100:.2f}%)")
                 for item in (model.shap_top_risk or [])[:2]:
                     reasons_text.append(f"  - {item.label} (SHAP +{item.shap_value:.2f})")
 
@@ -288,11 +289,20 @@ class URLSecurityPolicy:
                 "Cảnh giác cao độ: KHÔNG nhập mật khẩu, mã OTP, số tài khoản hoặc thông tin cá nhân nếu mở trang web này.",
             )
 
-        # 4. UNVERIFIABLE: Local feed integrity/loading error or both AI and TI unavailable
-        if local_ti_status in ("INTEGRITY_FAILED", "LOAD_ERROR") or (not model_ready and local_ti_status != "NO_MATCH"):
+        # 4. UNVERIFIABLE: Fail-closed whenever EITHER Local IOC integrity/load failed OR primary AI model is unavailable
+        if local_ti_status in ("INTEGRITY_FAILED", "LOAD_ERROR") or (not model_ready):
             reason_codes.append("EVALUATION_INCONCLUSIVE")
-            if local_ti_status in ("INTEGRITY_FAILED", "LOAD_ERROR") and f"TI_{local_ti_status}" not in reason_codes:
-                reason_codes.append(f"TI_{local_ti_status}")
+            degraded_parts = []
+            if local_ti_status in ("INTEGRITY_FAILED", "LOAD_ERROR"):
+                if f"TI_{local_ti_status}" not in reason_codes:
+                    reason_codes.append(f"TI_{local_ti_status}")
+                degraded_parts.append(f"Local IOC: {local_ti_status}")
+            if not model_ready:
+                model_st = getattr(model, "model_status", "UNAVAILABLE") or "UNAVAILABLE"
+                reason_codes.append("MODEL_UNAVAILABLE")
+                reason_codes.append(f"MODEL_{model_st}")
+                degraded_parts.append(f"AI Model: {model_st}")
+            degraded_str = "; ".join(degraded_parts) or local_ti_status
             return (
                 SecurityVerdict.UNVERIFIABLE,
                 "low",
@@ -301,7 +311,7 @@ class URLSecurityPolicy:
                 "#546E7A",
                 "ℹ️ Chưa đủ dữ liệu để xác minh liên kết",
                 f"• Tên miền: {norm.hostname}\n"
-                f"• Một phần hệ thống kiểm tra (mô hình AI hoặc cơ sở dữ liệu Local IOC) chưa sẵn sàng ({local_ti_status}).",
+                f"• Một phần hệ thống kiểm tra (mô hình AI hoặc cơ sở dữ liệu Local IOC) chưa sẵn sàng ({degraded_str}).",
                 "Hãy tự xác minh tính tin cậy của liên kết trước khi truy cập.",
             )
 
@@ -309,7 +319,7 @@ class URLSecurityPolicy:
         reason_codes.append("NO_ANOMALIES_DETECTED")
         done = []
         if model_ready:
-            done.append(f"mô hình AI XGBoost 81 đặc trưng ({model_score * 100:.1f}%)")
+            done.append(f"mô hình AI XGBoost 81 đặc trưng ({model_score * 100:.2f}%)")
         if local_ti_status == "NO_MATCH":
             done.append("cơ sở dữ liệu mối đe dọa cục bộ (không trùng khớp)")
 
