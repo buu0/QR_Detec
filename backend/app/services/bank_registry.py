@@ -17,8 +17,7 @@ from typing import Dict, List, Optional, Tuple
 from unidecode import unidecode
 
 # (bank_id, tên hiển thị, [BIN], [từ khoá đã chuẩn hoá])
-# LƯU Ý: bảng BIN giữ nguyên từ phiên bản trước — nên đối chiếu lại với
-# danh sách NAPAS/VietQR chính thức khi có thời gian.
+# Danh sách BIN chuẩn NAPAS/VietQR (64 BIN / 48 tổ chức tài chính).
 _BANKS: List[Tuple[str, str, List[str], List[str]]] = [
     # ── Ngân hàng thương mại nhà nước ─────────────────────────────
     ("VCB", "Vietcombank (VCB)", ["970436"], ["vietcombank", "vcb", "ngoai thuong"]),
@@ -31,14 +30,14 @@ _BANKS: List[Tuple[str, str, List[str], List[str]]] = [
      ["mb", "mbbank", "mb bank", "military bank", "quan doi"]),
     ("TCB", "Techcombank (TCB)", ["970407"], ["techcombank", "tcb", "ky thuong"]),
     ("VPB", "VPBank", ["970432"], ["vpbank", "vp bank", "viet nam thinh vuong"]),
-    ("VIB", "VIB", ["970427"], ["vib"]),
+    ("VIB", "VIB", ["970441"], ["vib"]),
     ("ACB", "ACB", ["970416"], ["acb", "a chau"]),
     ("TPB", "TPBank", ["970423", "970472"], ["tpbank", "tp bank", "tien phong"]),
     ("HDB", "HDBank", ["970437"], ["hdbank", "hd bank"]),
     ("SHB", "SHB", ["970443"], ["shb", "sai gon ha noi"]),
     ("STB", "Sacombank", ["970403"], ["sacombank", "sai gon thuong tin"]),
     ("MSB", "MSB", ["970426", "970486"], ["msb", "maritime", "hang hai"]),
-    ("OCB", "OCB", ["970429"], ["ocb", "phuong dong"]),
+    ("OCB", "OCB", ["970448"], ["ocb", "phuong dong"]),
     ("EIB", "Eximbank", ["970431"], ["eximbank", "xuat nhap khau"]),
     ("SEAB", "Seabank", ["970440"], ["seabank", "dong nam a"]),
     ("ABB", "ABBank", ["970428"], ["abbank", "an binh"]),
@@ -46,14 +45,14 @@ _BANKS: List[Tuple[str, str, List[str], List[str]]] = [
      ["lpbank", "lp bank", "lienviet", "lienvietpostbank", "lien viet", "buu dien lien viet", "loc phat"]),
     ("BAB", "Bắc Á Bank", ["970449", "970409"], ["bac a bank", "bacabank", "ngan hang bac a"]),
     ("DAB", "DongA Bank", ["970473", "970406"], ["dongabank", "donga bank", "dong a bank", "ngan hang dong a"]),
-    ("SCB", "SCB", ["970474"], ["scb"]),
+    ("SCB", "SCB", ["970429", "970474"], ["scb"]),
     ("VIETBANK", "VietBank", ["970476", "970411"], ["vietbank", "viet nam thuong tin"]),
     ("BVB", "BVBank", ["970454"], ["bvbank", "bv bank", "ban viet"]),
     ("BAOVIET", "BaoViet Bank", ["970438"], ["baoviet bank", "baovietbank", "bao viet bank"]),
     ("PVCB", "PVcomBank", ["970439", "970412"], ["pvcombank", "pvcom bank", "pvcom"]),
-    ("KLB", "KienLong Bank", ["970448", "970452", "970420"], ["kienlongbank", "kienlong", "kien long"]),
+    ("KLB", "KienLong Bank", ["970452", "970420"], ["kienlongbank", "kienlong", "kien long"]),
     ("GPB", "GPBank", ["970456", "970408"], ["gpbank", "gp bank", "dau khi toan cau"]),
-    ("VAB", "VietABank", ["970441", "970430"], ["vietabank", "viet a bank"]),
+    ("VAB", "VietABank", ["970427", "970430"], ["vietabank", "viet a bank"]),
     ("VCCB", "VietCapitalBank", ["970425", "970417"], ["vietcapitalbank", "viet capital"]),
     ("SHEB", "Shebbank", ["970488"], ["shebbank"]),
 
@@ -76,7 +75,7 @@ _BANKS: List[Tuple[str, str, List[str], List[str]]] = [
     ("CAKE", "CAKE by VPBank", ["970458"], ["cake by vpbank", "ngan hang so cake"]),
     ("VTMONEY", "ViettelMoney", ["970483"], ["viettelmoney", "viettel money"]),
     ("TIMO", "Timo by BVBank", ["546034"], ["timo"]),
-    ("MOMO", "MoMo", ["963388"], ["momo", "vi momo"]),
+    ("MOMO", "MoMo", ["963388", "971025"], ["momo", "vi momo"]),
     ("ZALOPAY", "ZaloPay", ["963322"], ["zalopay", "zalo pay"]),
     ("SHOPEEPAY", "ShopeePay", ["963414"], ["shopeepay", "shopee pay"]),
 ]

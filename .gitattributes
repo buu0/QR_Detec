@@ -1,0 +1,5 @@
+# Preserve exact LF line endings for SHA-256-pinned model artifacts and vendored runtime code
+backend/models/url_xgb/** text eol=lf
+backend/models/url_xgb/*.ubj binary
+backend/app/services/url_security/url_model_runtime/** text eol=lf
+*.sh text eol=lf

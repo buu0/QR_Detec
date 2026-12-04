@@ -1,4 +1,4 @@
-# ti_feed — Local IOC feed for QR Guard
+# ti_feed — Local IOC feed for QRDetec
 
 This folder holds the **local threat-intelligence list** that the worker reads at startup.
 Every file here except this README is generated, **never commit it** (it is in `.gitignore`).

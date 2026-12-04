@@ -87,7 +87,7 @@ Toàn bộ quá trình kiểm tra tuân thủ nguyên tắc **Target-Fetch-Free 
 ### 2.3. Đối chiếu ngữ cảnh thanh toán VietQR (Lũy tiến)
 Đối với mã thanh toán theo chuẩn EMVCo / NAPAS VietQR:
 
-1. **Kiểm tra cấu trúc**: Giải mã cây TLV, kiểm tra thẻ trùng lặp, xác thực GUID NAPAS (`A000000727`), mã dịch vụ (`QRIBFTTA` chuyển qua tài khoản hoặc `QRIBFTTC` chuyển qua số thẻ), mã tiền tệ (`704`), mã quốc gia (`VN`) và mã kiểm tra `CRC-16/CCITT-FALSE`. Ngay khi bước này hoàn tất, worker gửi thông tin cấu trúc tạm thời (*provisional*) về giao diện để người dùng nắm được thông tin tài khoản thụ hưởng trong mã QR.
+1. **Kiểm tra cấu trúc**: Giải mã cây TLV, kiểm tra thẻ trùng lặp, xác thực GUID NAPAS (`A000000727`), mã dịch vụ (`QRIBFTTA` chuyển qua tài khoản hoặc `QRIBFTTC` chuyển qua số thẻ), đối chiếu mã BIN 6 chữ số theo danh mục NAPAS/VietQR (`bank_registry.py`, `48` tổ chức tài chính), mã tiền tệ (`704`), mã quốc gia (`VN`) và mã kiểm tra `CRC-16/CCITT-FALSE`. Ngay khi bước này hoàn tất, worker gửi thông tin cấu trúc tạm thời (*provisional*) về giao diện để người dùng nắm được thông tin tài khoản thụ hưởng trong mã QR.
 2. **Kiểm tra ngữ cảnh hiển thị**: Nếu ảnh hoặc trang PDF có văn bản đi kèm (hóa đơn, bảng giá, standee quầy thu ngân), hệ thống trích xuất văn bản bằng PaddleOCR (kết hợp lọc các lớp chữ ẩn/trong suốt trên PDF số), chuẩn hóa các ký tự số dễ nhầm lẫn theo ngữ cảnh số (`O/o` $\to$ `0`, `l/I` $\to$ `1`), xử lý nhãn bị dính chữ hoặc tách dòng (`Chủ TK:`, `Số tiền:`), khôi phục chữ `I` hoa bị OCR đọc thành `l` thường trong từ in hoa, loại trừ tiêu đề/khẩu hiệu in hoa và ưu tiên đối chiếu theo độ tin cậy nguồn (`keyword` > `standee_adjacent` > `upper`) cho từng trường (`Ngân hàng`, `Số tài khoản / Số thẻ`, `Tên người nhận`, `Số tiền`, `Nội dung`).
 3. **Kết luận ngữ cảnh**: Trả về một trong các trạng thái `CONTEXT_CONSISTENT` (khớp ngữ cảnh), `PARTIAL_MATCH` (khớp một phần), `CRITICAL_MISMATCH` (mâu thuẫn thông tin nhận tiền — dấu hiệu dán đè hoặc tráo mã QR), `INSUFFICIENT_CONTEXT` (ảnh không đủ chữ để đối chiếu), hoặc `INVALID_PAYLOAD` (lỗi cấu trúc TLV/CRC).
 
@@ -168,6 +168,7 @@ QRDetec/
 ├── redis/                          # Cấu hình Redis và mẫu phân quyền ACL
 ├── scripts/                        # Công cụ sinh khóa bí mật (generate_secrets.py) và xây dựng Local IOC (build_ioc_feed.py)
 ├── ti_feed/                        # Thư mục chứa tệp dữ liệu Local IOC ngoại tuyến
+├── .gitattributes                  # Cố định kết thúc dòng LF cho gói mô hình & runtime ghim SHA-256
 ├── docker-compose.yml              # Cấu hình triển khai container mặc định
 └── docker-compose.dev.yml          # Cấu hình ghi đè khi chạy phát triển qua giao thức HTTP nội bộ
 ```
@@ -248,11 +249,34 @@ Sau khi khởi động thành công:
 
 ### 7.3. Kiểm thử
 ```bash
-# Kiểm thử frontend (định dạng cảnh báo, giải thích theo ngữ cảnh, TreeSHAP dễ hiểu, các ràng buộc ngôn từ/bảo mật giao diện)
+# Kiểm tra toàn vẹn SHA-256 & 16 golden vectors của gói mô hình XGBoost 81 đặc trưng
+python backend/scripts/verify_url_model.py
+
+# Kiểm thử frontend (70 ca kiểm thử: cảnh báo, ngữ cảnh, TreeSHAP, ràng buộc ngôn từ/bảo mật UI)
 npm --prefix frontend test
 
-# Kiểm thử backend
+# Kiểm thử backend (573 ca pytest: cổng tệp, chuẩn hóa URL, chính sách, VietQR/BIN & đối chiếu 2D)
 cd backend && python -m pytest -q
 ```
 
 Bộ ảnh `demo_samples/tinh_huong_thuc_te/` có bảng kết quả mong đợi trong `HUONG_DAN_DEMO_THUC_TE.md`, gồm cả các trường hợp hệ thống còn bỏ sót (dùng cho phần hạn chế và hướng phát triển).
+
+---
+
+## 8. Kết quả thực nghiệm & Công bố khoa học (IAP492_03)
+
+Các số liệu dưới đây được tổng hợp trực tiếp từ khóa luận tốt nghiệp **IAP492_03 — FPT University Can Tho (12/2026)** (*A Threat Intelligence-Based Quishing Detection and Warning System*):
+
+- **Phân loại URL trên tập kiểm thử tách biệt tên miền (`n = 14.492` URL, `9.126` tên miền `eTLD+1` chưa thấy — Tables 4.3–4.8):**
+  - Mô hình triển khai (`XGBoost 81 đặc trưng`, bất biến giao thức, hiệu chuẩn PAVA 96 nút, ngưỡng vận hành Point A `t* = 0.597483`): **Accuracy `90.55%`**, **Precision `93.80%`** (95% CI `[93.08%, 94.45%]`), **Recall `80.80%`** (95% CI `[79.75%, 81.82%]`), **FPR `3.34%`** (`298 / 8.913`), **F1 `0.87`** (`0.8682`), **ROC-AUC `0.9598`**, **PR-AUC `0.9461`**, **10-bin ECE `0.0046`** (giảm `53.04%` so với trước hiệu chuẩn `0.0099`, Brier `0.0703`).
+  - Đối chứng giai thừa `2 × 2 × 2`: mở rộng `51 -> 81` đặc trưng tăng **`+4.30 pp`** Recall và **`+0.0087`** ROC-AUC; thay Random Forest bằng XGBoost tăng **`+2.76 pp`** Recall và **`+0.0233`** ROC-AUC (McNemar & DeLong `p < 0.0001`). Dải trung gian *Suspicious* `[0.50, 0.60)` bổ sung `+113` phát hiện (Recall `82.83%`, FPR `4.44%`).
+- **Khắc phục lối tắt giao thức `http://` ↔ `https://` (Table 4.5):**
+  - Tỷ lệ lật quyết định khi tráo scheme giảm từ **`37.71%`** (huấn luyện chuẩn) → **`30.98%`** (chỉ xóa 4 cột scheme) → **`0.55%`** (`80 / 14.492` URL, giao thức bất biến scheme); độ lệch xác suất trung bình `mean|Δp|` giảm **`97.76%`** (`0.33 -> 0.01`); Tranco swapped FPR giảm từ **`85.46%`** xuống **`2.27%`**.
+- **Chính sách hợp nhất & Đối chiếu prospective với VirusTotal API v3 (Tables 4.9 & B.3):**
+  - Đạt **`8/8`** kịch bản chính sách quyết định (Experiment 4), đảm bảo *fail-closed* (`Unverifiable`) khi tệp IOC sai SHA-256.
+  - Trên **`20` URL độc hại sống** được VirusTotal xác nhận ngày `02/12/2026` (`93–94` engine, sau đóng băng 37 ngày): Offline ML phát hiện **`16/20` (`80.0%`)** trong trung vị **`12.26 ms`** (nhanh gấp **`59.6×`**); Local IOC làm mới (`593.069` chỉ báo) khớp **`20/20` (`100%`)** trong **`0.2805 ms`** (nhanh gấp **`2,603×`** so với VirusTotal `730.1 ms`, tổng 20 truy vấn `18.18 s`).
+- **Ổn định URL, Kiểm định VietQR & Kiểm thử thực địa ngoại tuyến (Tables 4.10–4.13 & B.4):**
+  - Giữ vững **`5/5`** phán quyết sau chuẩn hóa (4/5 trên chuỗi thô), gắn cờ **`5/5`** tấn công nhiễu đối kháng (3/5 nâng bậc cảnh báo); chặn **`5/5`** payload VietQR giả mạo (gồm `4/4` ca tính lại CRC-16 hợp lệ) và giải quyết đúng **`8/8`** tình huống đối chiếu ngữ cảnh 2D.
+  - Kiểm thử thực địa ngoại tuyến trong container (`--network none`) trên **`98` ảnh QR chụp thực tế tại Việt Nam**: giải mã **`96/98` (`97.96%`, `+15` ca cứu bởi WeChat CNN)**; giải mã & hợp lệ **`28/28` ảnh VietQR (`29` payload qua 13 ngân hàng/ví)** với **`0/29` cảnh báo `Critical Mismatch` giả**; kiểm toán phân tầng `64` ảnh / `54` URL ngoài phân phối.
+- **Công bố khoa học (MCT4SD 2026):**
+  - Bài báo *“QRDetec: A Target-Fetch-Free Dual-Branch Framework for Quishing Detection and Spatial Payment Integrity Verification”* (**Paper ID 373**) đã được chấp nhận tại hội thảo quốc tế **MCT4SD 2026** (Manila, Philippines).

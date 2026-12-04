@@ -12,7 +12,7 @@ import pytest
 
 from app.models.schemas import AlertCode
 from app.services.amount_parser import find_amounts, parse_vnd
-from app.services.bank_registry import find_bank_ids, normalize
+from app.services.bank_registry import BIN_TO_BANK_ID, _BANKS, bank_id_from_bin, find_bank_ids, normalize
 from app.services.context_extractor import TextLine, extract_context
 from app.services.fuzzy_matcher import fuzzy_match_and_alert
 from app.services.vietqr_parser import parse_vietqr, verify_crc16
@@ -74,6 +74,19 @@ TCB, VCB, MB, LPB = "970407", "970436", "970422", "970462"
 ])
 def test_bank_detection_word_boundary(text, expected):
     assert find_bank_ids(normalize(text)) == expected
+
+
+def test_napas_bin_registry_unique_and_accurate():
+    all_bins = [b for _, _, bins, _ in _BANKS for b in bins]
+    assert len(all_bins) == len(set(all_bins)) == len(BIN_TO_BANK_ID)
+    assert bank_id_from_bin("970436") == "VCB"
+    assert bank_id_from_bin("970407") == "TCB"
+    assert bank_id_from_bin("970441") == "VIB"
+    assert bank_id_from_bin("970448") == "OCB"
+    assert bank_id_from_bin("970429") == "SCB"
+    assert bank_id_from_bin("970452") == "KLB"
+    assert bank_id_from_bin("970427") == "VAB"
+    assert bank_id_from_bin("971025") == "MOMO"
 
 
 # ─── Parser ───────────────────────────────────────────────────────────────
